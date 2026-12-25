@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kasuku App</title>
+<style>
+  body { margin:0; background:#000; color:#fff; font-family:sans-serif; }
+  #feed { height:100vh; overflow-y:scroll; scroll-snap-type:y mandatory; }
+  section { height:100vh; scroll-snap-align:start; scroll-snap-stop:always;
+            display:flex; flex-direction:column; justify-content:center; }
+  h2 { font-size:18px; margin:16px; }
+  .video { width:100%; height:56vw; max-height:60vh; background:#111; }
+  iframe { width:100%; height:100%; border:0; }
+  p { margin:16px; color:#3ddc84; }
+</style>
+</head>
+<body>
+<div id="feed"><p>Loading highlights...</p></div>
+<script src="https://www.youtube.com/iframe_api"></script>
+<script>
+const feed = document.getElementById("feed");
+
+// Only the video on screen is loaded, so the app stays fast.
+const watcher = new IntersectionObserver(entries => {
+  entries.forEach(entry => {
+    const box = entry.target.querySelector(".video");
+    if (entry.intersectionRatio >= 0.6) {
+      if (!box.firstChild) {
+        const frame = document.createElement("iframe");
+        frame.src = "https://www.youtube.com/embed/" + entry.target.dataset.id +
+                    "?playsinline=1&rel=0&enablejsapi=1";
+        frame.allow = "autoplay; encrypted-media; picture-in-picture";
+        box.appendChild(frame);
+        // If YouTube refuses to play it here, remove it from the feed.
+        const slide = entry.target;
+        if (window.YT && YT.Player) {
+          new YT.Player(frame, { events: { onError: () => slide.remove() } });
+        }
+      }
+    } else {
+      box.innerHTML = "";
+    }
+  });
+}, { threshold: [0, 0.6] });
+
+async function start() {
+  try {
+    const res = await fetch("videos.json", { cache: "no-cache" });
+    if (!res.ok) throw new Error("The video list is not ready yet.");
+    const data = await res.json();
+    feed.innerHTML = "";
+    data.videos.forEach((v, i) => {
+      const slide = document.createElement("section");
+      slide.dataset.id = v.id;
+      slide.innerHTML = "<h2></h2><div class='video'></div><p>Swipe up here for the next video</p>";
+      slide.querySelector("h2").textContent = v.title;
+      if (i === 0) slide.querySelector("p").textContent =
+        "EPL: " + data.epl + " | UCL: " + data.ucl + ". Swipe up here for the next video";
+      feed.appendChild(slide);
+      watcher.observe(slide);
+    });
+  } catch (error) {
+    feed.innerHTML = "<p></p>";
+    feed.firstChild.textContent = "Could not load highlights: " + error.message;
+  }
+}
+start();
+</script>
+</body>
+</html>
